@@ -1,0 +1,104 @@
+import { badge, button, cell, field, form, get, money, requiredText, requireThat, select, summary, table } from './ui.mjs';
+
+export const slug = 'payout-reconciliation-desk';
+export function seed() {
+  return { active: 'SET-101', orders: [
+    { id: 'ORDER-271', date: '2026-10-02', gross: 5000, fee: 175 },
+    { id: 'ORDER-272', date: '2026-10-02', gross: 3000, fee: 120 },
+    { id: 'ORDER-273', date: '2026-10-03', gross: 3000, fee: 120 },
+    { id: 'ORDER-274', date: '2026-10-04', gross: 8000, fee: 265 },
+    { id: 'ORDER-275', date: '2026-09-20', gross: 5000, fee: 175 },
+  ], batches: [
+    { id: 'SET-101', date: '2026-10-04', entries: [
+      { id: 'PAY-1', deposit: 4825 }, { id: 'PAY-2', deposit: 2880 }, { id: 'PAY-3', deposit: 7600 },
+    ] },
+    { id: 'SET-102', date: '2026-10-05', entries: [{ id: 'PAY-4', deposit: 7735 }] },
+  ], matches: {} };
+}
+export const expected = order => order.gross - order.fee;
+const taken = state => new Set(Object.values(state.matches).map(match => match.order));
+export function candidates(state, batch, entry) {
+  const assigned = taken(state);
+  return state.orders.filter(order => {
+    const days = (Date.parse(batch.date) - Date.parse(order.date)) / 86400000;
+    return !assigned.has(order.id) && days >= 0 && days <= 3 && entry.deposit === expected(order);
+  });
+}
+export function apply(state, action, input) {
+  if (action === 'batch') {
+    state.active = get(state.batches, input.batch, 'batch').id;
+    return `Showing ${state.active}.`;
+  }
+  const batch = get(state.batches, state.active, 'batch');
+  const entry = get(batch.entries, input.id, 'settlement line');
+  if (action === 'clear') {
+    requireThat(state.matches[entry.id], 'This line is already unmatched.');
+    delete state.matches[entry.id];
+    return `${entry.id} is open for reconciliation.`;
+  }
+  requireThat(!state.matches[entry.id], 'Clear the existing match first.');
+  let order, note;
+  if (action === 'confirm') {
+    const suggested = candidates(state, batch, entry);
+    requireThat(suggested.length === 1, 'Select an order manually when no unique candidate exists.');
+    [order] = suggested;
+    note = 'Exact deposit, within three days';
+  } else {
+    requireThat(action === 'match', 'Choose an available action.');
+    order = get(state.orders, input.order, 'order');
+    requireThat(!taken(state).has(order.id), 'That order is already reconciled.');
+    note = requiredText(input.reason, 'Manual match reference', 100);
+  }
+  state.matches[entry.id] = { order: order.id, note };
+  return `${entry.id} matched to ${order.id}.`;
+}
+export function totals(state, batch) {
+  return batch.entries.reduce((result, entry) => {
+    result.actual += entry.deposit;
+    const match = state.matches[entry.id];
+    if (match) {
+      result.expected += expected(get(state.orders, match.order));
+      result.matched += entry.deposit;
+    } else result.open += 1;
+    return result;
+  }, { actual: 0, matched: 0, expected: 0, open: 0 });
+}
+export function view(state) {
+  const batch = get(state.batches, state.active);
+  const report = totals(state, batch);
+  const assigned = taken(state);
+  return {
+    facts: [['Batch deposits', money(report.actual)], ['Matched variance', money(report.matched - report.expected)], ['Open lines', report.open]],
+    panels: [
+      { title: 'Settlement batch', hint: 'Expected deposit = order gross less the processor fee. Suggestions require an exact deposit within three days.',
+        content: form('batch', [select('batch', 'Settlement batch', state.batches.map(b => [b.id, `${b.id} · ${b.date}`]), batch.id)], 'Show batch') +
+          table(['Payout', 'Actual', 'Match or candidate', 'Difference', 'Decision'], batch.entries.map(entry => {
+            const match = state.matches[entry.id];
+            const possible = candidates(state, batch, entry);
+            const order = match ? get(state.orders, match.order) : possible.length === 1 ? possible[0] : null;
+            return [cell(entry.id), money(entry.deposit),
+              match ? `${badge('Matched')}<small>${cell(order.id)} · ${cell(match.note)}</small>`
+                : possible.length === 1 ? `Suggested: ${cell(order.id)}` : badge(possible.length ? 'Ambiguous' : 'Unmatched'),
+              match ? money(entry.deposit - expected(order)) : 'Pending',
+              match ? button('clear', 'Clear match', entry.id) : (order ? button('confirm', 'Confirm suggestion', entry.id) : '') +
+                form('match', [select('order', 'Manual order', state.orders.filter(row => !assigned.has(row.id)).map(row => [row.id, `${row.id} · ${money(expected(row))}`])),
+                  field('reason', 'Match reference')], 'Record match', entry.id),
+            ];
+          })) + summary([['Matched deposits', money(report.matched)], ['Expected for matched orders', money(report.expected)]]) +
+          `<div class="toolbar">${button('export', 'Download batch CSV')}</div>` },
+      { title: 'Order ledger', content: table(['Order', 'Sale date', 'Gross', 'Fee', 'Expected', 'State'], state.orders.map(order => [
+        cell(order.id), cell(order.date), money(order.gross), money(order.fee), money(expected(order)),
+        badge(assigned.has(order.id) ? 'Reconciled' : 'Available'),
+      ])) },
+    ],
+  };
+}
+export function exportRows(state) {
+  const batch = get(state.batches, state.active);
+  return { name: batch.id, rows: [['Payout', 'Actual cents', 'Order', 'Expected cents', 'Difference cents', 'Status', 'Reference'],
+    ...batch.entries.map(entry => {
+      const match = state.matches[entry.id];
+      const amount = match ? expected(get(state.orders, match.order)) : '';
+      return [entry.id, entry.deposit, match?.order ?? '', amount, match ? entry.deposit - amount : '', match ? 'Matched' : 'Open', match?.note ?? ''];
+    })] };
+}
