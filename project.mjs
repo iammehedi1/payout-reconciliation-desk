@@ -64,35 +64,37 @@ export function totals(state, batch) {
   }, { actual: 0, matched: 0, expected: 0, open: 0 });
 }
 export function view(state) {
-  const batch = get(state.batches, state.active);
-  const report = totals(state, batch);
-  const assigned = taken(state);
-  return {
-    facts: [['Batch deposits', money(report.actual)], ['Matched variance', money(report.matched - report.expected)], ['Open lines', report.open]],
-    panels: [
-      { title: 'Settlement batch', hint: 'Expected deposit = order gross less the processor fee. Suggestions require an exact deposit within three days.',
-        content: form('batch', [select('batch', 'Settlement batch', state.batches.map(b => [b.id, `${b.id} · ${b.date}`]), batch.id)], 'Show batch') +
-          table(['Payout', 'Actual', 'Match or candidate', 'Difference', 'Decision'], batch.entries.map(entry => {
-            const match = state.matches[entry.id];
-            const possible = candidates(state, batch, entry);
-            const order = match ? get(state.orders, match.order) : possible.length === 1 ? possible[0] : null;
-            return [cell(entry.id), money(entry.deposit),
-              match ? `${badge('Matched')}<small>${cell(order.id)} · ${cell(match.note)}</small>`
-                : possible.length === 1 ? `Suggested: ${cell(order.id)}` : badge(possible.length ? 'Ambiguous' : 'Unmatched'),
-              match ? money(entry.deposit - expected(order)) : 'Pending',
-              match ? button('clear', 'Clear match', entry.id) : (order ? button('confirm', 'Confirm suggestion', entry.id) : '') +
-                form('match', [select('order', 'Manual order', state.orders.filter(row => !assigned.has(row.id)).map(row => [row.id, `${row.id} · ${money(expected(row))}`])),
-                  field('reason', 'Match reference')], 'Record match', entry.id),
-            ];
-          })) + summary([['Matched deposits', money(report.matched)], ['Expected for matched orders', money(report.expected)]]) +
-          `<div class="toolbar">${button('export', 'Download batch CSV')}</div>` },
-      { title: 'Order ledger', content: table(['Order', 'Sale date', 'Gross', 'Fee', 'Expected', 'State'], state.orders.map(order => [
-        cell(order.id), cell(order.date), money(order.gross), money(order.fee), money(expected(order)),
-        badge(assigned.has(order.id) ? 'Reconciled' : 'Available'),
-      ])) },
-    ],
-  };
+  const batch=get(state.batches,state.active);
+  const report=totals(state,batch);
+  const assigned=taken(state);
+  const difference=report.matched-report.expected;
+  const outcome=report.open ? `${report.open} open ${report.open===1?'line':'lines'}` : difference ? 'Review variance' : 'Balanced';
+  return `<header class="ledger-heading"><div><h1>Settlement worksheet</h1><p>Pair each payout with the order it settles.</p></div>
+      ${form('batch',[select('batch','Settlement batch',state.batches.map(b=>[b.id,`${b.id} · ${b.date}`]),batch.id)],'Show batch')}</header>
+      <div class="control-total"><div><span>${cell(batch.id)} · ${cell(batch.date)}</span><strong>${cell(outcome)}</strong></div>
+      <dl><div><dt>Payout</dt><dd>${money(report.actual)}</dd></div><div><dt>Matched deposits</dt><dd>${money(report.matched)}</dd></div>
+      <div><dt>Matched variance</dt><dd class="${difference?'has-variance':''}">${money(difference)}</dd></div></dl></div>
+      <section class="match-sheet" aria-labelledby="pairs-title"><header><div><h2 id="pairs-title">Payout-to-order matches</h2>
+        <p>Suggestions require the exact expected deposit within three days of sale.</p></div>${button('export','Download batch CSV')}</header>
+      ${table(['Payout reference','Actual deposit','Ledger counterpart','Difference','Decision'],batch.entries.map(entry=>{
+        const match=state.matches[entry.id], possible=candidates(state,batch,entry);
+        const order=match?get(state.orders,match.order):possible.length===1?possible[0]:null;
+        return [cell(entry.id),`<b>${money(entry.deposit)}</b>`,
+          match?`<strong>${cell(order.id)}</strong><small>Expected ${money(expected(order))}</small><small>${cell(match.note)}</small>`
+            :order?`<strong>Suggested: ${cell(order.id)}</strong><small>Expected ${money(expected(order))}</small>`
+            :badge(possible.length?'Ambiguous':'Unmatched'),
+          match?`<strong class="${entry.deposit!==expected(order)?'has-variance':''}">${money(entry.deposit-expected(order))}</strong>`:'Pending',
+          match?button('clear','Clear match',entry.id):(order?button('confirm','Confirm suggestion',entry.id,'primary'):'')+
+            form('match',[select('order','Manual order',state.orders.filter(row=>!assigned.has(row.id)).map(row=>[row.id,`${row.id} · ${money(expected(row))}`])),
+              field('reason','Match reference')],'Record match',entry.id),
+        ];
+      }))}</section>
+      <section class="ledger-records"><h2>Underlying order ledger</h2><p>Expected deposit is gross sales less the processor fee.</p>
+        ${table(['Order','Sale date','Gross','Fee','Net expected','State'],state.orders.map(order=>[
+        cell(order.id),cell(order.date),money(order.gross),money(order.fee),money(expected(order)),badge(assigned.has(order.id)?'Reconciled':'Available'),
+      ]))}</section>`;
 }
+
 export function exportRows(state) {
   const batch = get(state.batches, state.active);
   return { name: batch.id, rows: [['Payout', 'Actual cents', 'Order', 'Expected cents', 'Difference cents', 'Status', 'Reference'],
