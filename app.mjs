@@ -1,6 +1,12 @@
 import { escape, csv } from './ui.mjs';
 import * as project from './project.mjs';
 
+const repoLink = document.querySelector('[data-repo]');
+if (location.hostname === 'iammehedi1.github.io') {
+  repoLink.href = repoLink.dataset.repo;
+  repoLink.textContent = 'Source on GitHub';
+}
+
 const main = document.querySelector('#workspace');
 const feedback = document.querySelector('#feedback');
 const storageKey = 'demo:' + project.slug + ':v1';
