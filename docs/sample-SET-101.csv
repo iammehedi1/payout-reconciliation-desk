@@ -1,0 +1,5 @@
+"Payout","Actual (USD)","Order","Expected (USD)","Difference (USD)","Status","Reference"
+"PAY-1","48.25","ORDER-271","48.25","0","Matched","Exact deposit, within three days"
+"PAY-2","28.80","ORDER-272","28.80","0","Matched","Remittance ref 272"
+"PAY-3","76.00","ORDER-274","77.35","-1.35","Matched","Chargeback fee 1.35"
+"Batch status","Closed"

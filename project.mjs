@@ -13,7 +13,7 @@ export function seed() {
       { id: 'PAY-1', deposit: 4825 }, { id: 'PAY-2', deposit: 2880 }, { id: 'PAY-3', deposit: 7600 },
     ] },
     { id: 'SET-102', date: '2026-10-05', entries: [{ id: 'PAY-4', deposit: 7735 }] },
-  ], matches: {} };
+  ], matches: {}, closed: {} };
 }
 export const expected = order => order.gross - order.fee;
 const taken = state => new Set(Object.values(state.matches).map(match => match.order));
@@ -30,6 +30,14 @@ export function apply(state, action, input) {
     return `Showing ${state.active}.`;
   }
   const batch = get(state.batches, state.active, 'batch');
+  state.closed ??= {};
+  requireThat(!state.closed[batch.id], `${batch.id} is closed; its matches can no longer change.`);
+  if (action === 'close') {
+    const report = totals(state, batch);
+    requireThat(report.open === 0, `Match every payout line before closing (${report.open} open).`);
+    state.closed[batch.id] = { variance: report.matched - report.expected };
+    return `${batch.id} closed with ${money(report.matched - report.expected)} variance.`;
+  }
   const entry = get(batch.entries, input.id, 'settlement line');
   if (action === 'clear') {
     requireThat(state.matches[entry.id], 'This line is already unmatched.');
@@ -68,14 +76,16 @@ export function view(state) {
   const report=totals(state,batch);
   const assigned=taken(state);
   const difference=report.matched-report.expected;
-  const outcome=report.open ? `${report.open} open ${report.open===1?'line':'lines'}` : difference ? 'Review variance' : 'Balanced';
+  const closed=state.closed?.[batch.id];
+  const outcome=closed ? 'Closed' : report.open ? `${report.open} open ${report.open===1?'line':'lines'}` : difference ? 'Review variance' : 'Balanced';
   return `<header class="ledger-heading"><div><h1>Settlement worksheet</h1><p>Pair each payout with the order it settles.</p></div>
       ${form('batch',[select('batch','Settlement batch',state.batches.map(b=>[b.id,`${b.id} · ${b.date}`]),batch.id)],'Show batch')}</header>
       <div class="control-total"><div><span>${cell(batch.id)} · ${cell(batch.date)}</span><strong>${cell(outcome)}</strong></div>
       <dl><div><dt>Payout</dt><dd>${money(report.actual)}</dd></div><div><dt>Matched deposits</dt><dd>${money(report.matched)}</dd></div>
       <div><dt>Matched variance</dt><dd class="${difference?'has-variance':''}">${money(difference)}</dd></div></dl></div>
       <section class="match-sheet" aria-labelledby="pairs-title"><header><div><h2 id="pairs-title">Payout-to-order matches</h2>
-        <p>Suggestions require the exact expected deposit within three days of sale.</p></div>${button('export','Download batch CSV')}</header>
+        <p>Suggestions require the exact expected deposit within three days of sale.${closed?' This batch is closed and locked.':' Close the batch once every line is matched.'}</p></div>
+        <div class="toolbar">${!closed&&!report.open?button('close','Close batch',batch.id,'primary'):''}${button('export','Download batch CSV')}</div></header>
       ${table(['Payout reference','Actual deposit','Ledger counterpart','Difference','Decision'],batch.entries.map(entry=>{
         const match=state.matches[entry.id], possible=candidates(state,batch,entry);
         const order=match?get(state.orders,match.order):possible.length===1?possible[0]:null;
@@ -84,7 +94,7 @@ export function view(state) {
             :order?`<strong>Suggested: ${cell(order.id)}</strong><small>Expected ${money(expected(order))}</small>`
             :badge(possible.length?'Ambiguous':'Unmatched'),
           match?`<strong class="${entry.deposit!==expected(order)?'has-variance':''}">${money(entry.deposit-expected(order))}</strong>`:'Pending',
-          match?button('clear','Clear match',entry.id):(order?button('confirm','Confirm suggestion',entry.id,'primary'):'')+
+          closed?'Locked':match?button('clear','Clear match',entry.id):(order?button('confirm','Confirm suggestion',entry.id,'primary'):'')+
             form('match',[select('order','Manual order',state.orders.filter(row=>!assigned.has(row.id)).map(row=>[row.id,`${row.id} · ${money(expected(row))}`])),
               field('reason','Match reference')],'Record match',entry.id),
         ];
@@ -97,10 +107,11 @@ export function view(state) {
 
 export function exportRows(state) {
   const batch = get(state.batches, state.active);
-  return { name: batch.id, rows: [['Payout', 'Actual cents', 'Order', 'Expected cents', 'Difference cents', 'Status', 'Reference'],
+  const usd = value => value === '' ? '' : (value / 100).toFixed(2);
+  return { name: batch.id, rows: [['Payout', 'Actual (USD)', 'Order', 'Expected (USD)', 'Difference (USD)', 'Status', 'Reference'],
     ...batch.entries.map(entry => {
       const match = state.matches[entry.id];
       const amount = match ? expected(get(state.orders, match.order)) : '';
-      return [entry.id, entry.deposit, match?.order ?? '', amount, match ? entry.deposit - amount : '', match ? 'Matched' : 'Open', match?.note ?? ''];
-    })] };
+      return [entry.id, usd(entry.deposit), match?.order ?? '', usd(amount), match ? (entry.deposit - amount) / 100 : ''  /* a number, so the CSV formula guard leaves a negative difference numeric */, match ? 'Matched' : 'Open', match?.note ?? ''];
+    }), ['Batch status', state.closed?.[batch.id] ? 'Closed' : 'Open']] };
 }
