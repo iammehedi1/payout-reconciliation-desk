@@ -27,6 +27,27 @@ function announce(message, tone = 'notice') {
   feedback.dataset.tone = tone;
 }
 
+// Errors appear next to the control that caused them, not only in the toast.
+function showInlineError(source, message) {
+  main.querySelectorAll('.inline-error').forEach(node => node.remove());
+  main.querySelectorAll('[aria-invalid]').forEach(node => node.removeAttribute('aria-invalid'));
+  const host = source?.closest('form') ?? source?.parentElement;
+  if (!host || !main.contains(host)) return;
+  const note = document.createElement('p');
+  note.className = 'inline-error';
+  note.id = 'inline-error';
+  note.textContent = message;
+  host.append(note);
+  // Only a single-field form can say which field is wrong; multi-field rule errors stay on the form.
+  const fields = host.matches('form') ? host.querySelectorAll('input,select,textarea') : [];
+  const input = fields.length === 1 ? fields[0] : null;
+  if (input) {
+    input.setAttribute('aria-invalid', 'true');
+    input.setAttribute('aria-describedby', note.id);
+    input.focus();
+  }
+}
+
 function draw() {
   main.innerHTML = project.view(state);
 }
@@ -57,7 +78,9 @@ function perform(action, values, source) {
     else feedback.focus({ preventScroll: true });
     announce(message);
   } catch (error) {
-    announce(error instanceof Error ? error.message : 'The change could not be saved.', 'error');
+    const message = error instanceof Error ? error.message : 'The change could not be saved.';
+    showInlineError(source, message);
+    announce(message, 'error');
   }
 }
 
@@ -69,5 +92,11 @@ main.addEventListener('submit', event => {
   const source = event.target;
   event.preventDefault();
   perform(source.dataset.action, { id: source.dataset.id, ...Object.fromEntries(new FormData(source)) }, source);
+});
+document.querySelector('#reset-demo')?.addEventListener('click', () => {
+  localStorage.removeItem(storageKey);
+  state = project.seed();
+  draw();
+  announce('Demo data reset to the original synthetic records.');
 });
 draw();

@@ -28,7 +28,7 @@ td small,th small{display:block;font-weight:470}small,.muted{color:var(--muted);
 @media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
 @media print{.skip,.site-header,.footer,.feedback,button,form{display:none!important}html{background:#fff;color:#111}.table-wrap{overflow:visible}}
 
-:root{--paper:#f2f1e9;--surface:#fffffa;--ink:#172822;--muted:#455e50;--line:#cbd7cd;--accent:#174d37;--soft:#dcebdc;--radius:0}
+:root{--paper:#eef1f0;--surface:#fffffa;--ink:#172822;--muted:#455e50;--line:#cbd7cd;--accent:#174d37;--soft:#dcebdc;--radius:0}
 .site-header{background:#1f3329;color:#f1f8ea}.site-header>div{width:min(1260px,calc(100% - 44px));margin:auto;min-height:50px;display:flex;align-items:center;justify-content:space-between}.site-header a{color:#edf5e8;font-size:.85rem}.brand{font-weight:800}
 #workspace{width:min(1260px,calc(100% - 44px));margin:auto}
 .ledger-heading{display:flex;justify-content:space-between;align-items:end;gap:1rem;padding:1.3rem 0 1rem}
@@ -38,3 +38,14 @@ h1{font-size:clamp(2rem,4.4vw,3.5rem);letter-spacing:-.04em;line-height:1;margin
 .table-wrap{background:var(--surface);border:1px solid var(--line)}thead{background:#e5ede3}th,td{padding:.63rem .75rem}tbody tr:nth-child(even){background:#f7f8f2}.match-sheet td:nth-child(3){border-left:2px solid #b6cbba}.match-sheet td:nth-child(2),.match-sheet td:nth-child(4),.ledger-records td:nth-child(n+2):nth-child(-n+5){font-family:monospace;font-size:.88rem}
 .match-sheet td form{margin:.3rem 0 0}.match-sheet .fields{grid-template-columns:repeat(2,minmax(125px,1fr))}.match-sheet td:last-child{min-width:308px}
 @media(max-width:700px){#workspace,.site-header>div{width:calc(100% - 24px)}.ledger-heading{align-items:start;flex-direction:column}.control-total{grid-template-columns:1fr;padding:.8rem;gap:.55rem}.control-total dl{flex-wrap:wrap;justify-content:flex-start}.control-total dd{font-size:1.05rem}.control-total dt{font-size:.7rem}.match-sheet header{align-items:start;flex-direction:column}}
+
+/* v1.1 shared: touch targets, synthetic-data note, inline errors */
+button,input,select{min-height:44px}
+input:focus,select:focus{outline:2px solid var(--focus,var(--accent));outline-offset:2px}
+.footer p{margin:0 0 .6rem}.footer button{color:var(--ink);background:var(--surface)}
+.demo-note{width:min(1180px,calc(100% - 32px));margin:.9rem auto 1rem;font-size:.84rem;color:var(--muted)}
+.inline-error{flex-basis:100%;margin:.5rem 0 0;color:var(--error,#942c23);font-size:.84rem;font-weight:650}
+[aria-invalid=true]{border-color:var(--error,#942c23);box-shadow:0 0 0 1px var(--error,#942c23)}
+.sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.site-header a{display:inline-flex;align-items:center;min-height:44px}p{text-wrap:pretty}
+.demo-note{width:min(1260px,calc(100% - 44px))}@media(max-width:650px){.demo-note{width:calc(100% - 24px)}}
