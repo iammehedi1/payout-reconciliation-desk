@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.1.1 - 2026-12-17
 
 - Saved demo data that is unreadable or not a valid version-1 worksheet is discarded or replaced with seed data and reported once; validation rejects prototype-chain IDs and duplicate order matches.
 - Resetting the demo restores seed data and overwrites stale storage when storage removal fails.

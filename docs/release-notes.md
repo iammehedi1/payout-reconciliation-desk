@@ -1,6 +1,6 @@
 # Release notes
 
-## Unreleased
+## v1.1.1 - 2026-12-17
 
 - Fixes: saved-state validation on load (prototype-chain IDs, duplicate order matches, unreadable storage discarded or replaced with seed data), reset overwrite fallback when storage removal fails, strict quantity parsing, grapheme-cluster character counting for references, and negative-zero money formatting.
 - Local checks (macOS, Node 24.24.0, uncommitted working tree):
