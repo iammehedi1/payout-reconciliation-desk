@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { prng } from './prng.mjs';
-import { apply, candidates, expected, exportRows, seed, totals, view } from './project.mjs';
+import { apply, candidates, expected, exportRows, isState, seed, totals, view } from './project.mjs';
 
 test('expected deposit is gross less fee, in cents', () => {
   const state = seed();
@@ -56,6 +56,52 @@ test('older saved state without a closed map still works', () => {
   const state = seed(); delete state.closed;
   apply(state, 'confirm', { id: 'PAY-1' });
   assert.doesNotThrow(() => view(state));
+});
+
+test('only structurally valid saved state is accepted', () => {
+  const state = seed();
+  assert.equal(isState(state), true);
+  const older = seed(); delete older.closed;
+  assert.equal(isState(older), true);
+  for (const bad of [
+    null, {}, { ...seed(), active: 'SET-999' },
+    { ...seed(), matches: { 'PAY-1': { order: 'ORDER-999', note: 'x' } } },
+    { ...seed(), matches: { 'PAY-1': null } },
+    { ...seed(), batches: [{ id: 'SET-101', date: '2026-10-04', entries: [{ id: 'PAY-1', deposit: '10' }] }] },
+    { ...seed(), orders: [{ ...seed().orders[0], gross: '5000' }] },
+    { ...seed(), closed: { 'SET-101': { variance: '0' } } },
+  ]) assert.equal(isState(bad), false);
+});
+
+test('saved state rejects prototype-chain ids and duplicate order matches', () => {
+  for (const key of ['constructor', 'toString', 'valueOf', 'hasOwnProperty', '__proto__']) {
+    assert.equal(isState({ ...seed(), orders: [{ id: key, date: '2026-10-04', gross: 100, fee: 0 }] }), false, `order ${key}`);
+    assert.equal(isState({ ...seed(), batches: [{ id: key, date: '2026-10-04', entries: [] }], active: key }), false, `batch ${key}`);
+    assert.equal(isState({ ...seed(), batches: [{ id: 'SET-101', date: '2026-10-04', entries: [{ id: key, deposit: 100 }] }] }), false, `entry ${key}`);
+  }
+  const duplicate = seed();
+  duplicate.matches = { 'PAY-1': { order: 'ORDER-271', note: 'a' }, 'PAY-2': { order: 'ORDER-271', note: 'b' } };
+  assert.equal(isState(duplicate), false);
+});
+
+test('prototype-chain payout ids are not treated as matches or closed batches', () => {
+  const state = seed();
+  state.batches[0].entries = [{ id: 'constructor', deposit: 100 }];
+  assert.doesNotThrow(() => view(state));
+  assert.doesNotThrow(() => exportRows(state));
+  assert.deepEqual(totals(state, state.batches[0]), { actual: 100, matched: 0, expected: 0, open: 1 });
+  assert.equal(exportRows(state).rows.at(-1)[1], 'Open');
+
+  const badBatch = { ...seed(), active: 'constructor', batches: [{ id: 'constructor', date: '2026-10-04', entries: [] }], closed: {} };
+  assert.doesNotThrow(() => view(badBatch));
+  assert.doesNotMatch(view(badBatch), /closed and locked/);
+  assert.equal(exportRows(badBatch).rows.at(-1)[1], 'Open');
+
+  const protoState = seed();
+  protoState.batches[0].entries = [{ id: '__proto__', deposit: 100 }];
+  apply(protoState, 'match', { id: '__proto__', order: 'ORDER-271', reason: 'x' });
+  assert.equal(Object.getPrototypeOf(protoState.matches), Object.prototype);
+  assert.equal(Object.hasOwn(protoState.matches, '__proto__'), true);
 });
 
 test('property: random sessions never match an order twice and closed batches never change', () => {

@@ -14,12 +14,27 @@ let state = readState();
 
 function readState() {
   try {
-    const saved = JSON.parse(localStorage.getItem(storageKey));
-    if (saved && saved.version === 1) return saved.data;
+    const raw = localStorage.getItem(storageKey);
+    if (raw === null || raw === undefined) return project.seed();
+    const saved = JSON.parse(raw);
+    if (saved && saved.version === 1 && project.isState(saved.data)) return saved.data;
+  } catch { /* fall through to seed and discard unreadable data */ }
+  return unreadableState();
+}
+
+function unreadableState() {
+  const fresh = project.seed();
+  forgetSaved(fresh);
+  announce('Saved demo data could not be read. The example data has been loaded.', 'error');
+  return fresh;
+}
+
+function forgetSaved(fresh) {
+  try {
+    localStorage.removeItem(storageKey);
   } catch {
-    announce('Saved demo data could not be read. The example data has been loaded.', 'error');
+    try { localStorage.setItem(storageKey, JSON.stringify({ version: 1, data: fresh })); } catch { /* storage is unavailable */ }
   }
-  return project.seed();
 }
 
 function announce(message, tone = 'notice') {
@@ -94,8 +109,8 @@ main.addEventListener('submit', event => {
   perform(source.dataset.action, { id: source.dataset.id, ...Object.fromEntries(new FormData(source)) }, source);
 });
 document.querySelector('#reset-demo')?.addEventListener('click', () => {
-  localStorage.removeItem(storageKey);
   state = project.seed();
+  forgetSaved(state);
   draw();
   announce('Demo data reset to the original synthetic records.');
 });

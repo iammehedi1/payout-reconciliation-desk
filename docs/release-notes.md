@@ -1,5 +1,14 @@
 # Release notes
 
+## Unreleased
+
+- Fixes: saved-state validation on load (prototype-chain IDs, duplicate order matches, unreadable storage discarded or replaced with seed data), reset overwrite fallback when storage removal fails, strict quantity parsing, grapheme-cluster character counting for references, and negative-zero money formatting.
+- Local checks (macOS, Node 24.24.0, uncommitted working tree):
+  - `npm test`: 23 tests pass.
+  - `npm run coverage`: 23 tests pass; line coverage project.mjs 100.00%, ui.mjs 97.62%.
+  - `npm run sample`: regenerated `docs/sample-session.txt` and `docs/sample-SET-101.csv` with no diff (`git diff --exit-code docs/sample-session.txt docs/sample-SET-101.csv`).
+- Not run for this pass: Playwright, `impeccable detect`, and GitHub Actions CI.
+
 ## v1.1.0 - 2026-12-16
 
 - Tested commit: `226d9da`. The commit that adds this file changes only this file; CI runs on it as well and the release tag points at it.
